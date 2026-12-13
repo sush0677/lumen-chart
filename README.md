@@ -16,6 +16,8 @@ Anyone with the link can open it. Unsigned visitors see synthetic candles. Signe
 
 Static build of `apps/demo`. Synthetic **1 Hz** ticks, pedigree overlay, scramble harness, and explainable scale. No `TWELVE_DATA_API_KEY` in the client, this repo, or the Pages deploy. Pages cannot hold a vendor secret; do not add one to the Pages workflow. Do not treat the Pages URL as the live vendor demo.
 
+**Demo video:** [docs/media/lumen-demo.mp4](docs/media/lumen-demo.mp4)
+
 ## 30-second embed
 
 ```html

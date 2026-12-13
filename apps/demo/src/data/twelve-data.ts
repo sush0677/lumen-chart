@@ -40,8 +40,26 @@ function parseTdDatetime(datetime: string): number {
   return Number.isFinite(ms) ? ms : Date.parse(datetime);
 }
 
-export function hasProxyKey(): boolean {
-  return Boolean(import.meta.env.LUMEN_HAS_KEY);
+export type ProxyStatus = {
+  reachable: boolean;
+  hasKey: boolean;
+  signedIn: boolean;
+};
+
+/** Runtime probe. GitHub Pages has no proxy → unreachable. Never reads a vendor key. */
+export async function probeProxy(): Promise<ProxyStatus> {
+  try {
+    const res = await fetch("/api/status", { cache: "no-store" });
+    if (!res.ok) return { reachable: false, hasKey: false, signedIn: false };
+    const json = (await res.json()) as { hasKey?: boolean; signedIn?: boolean };
+    return {
+      reachable: true,
+      hasKey: Boolean(json.hasKey),
+      signedIn: Boolean(json.signedIn),
+    };
+  } catch {
+    return { reachable: false, hasKey: false, signedIn: false };
+  }
 }
 
 export function createTwelveDataHistory(): HistorySource {
@@ -83,6 +101,28 @@ export function createTwelveDataTicks(): TickSource {
       const proto = location.protocol === "https:" ? "wss" : "ws";
       const ws = new WebSocket(`${proto}://${location.host}/api/quotes`);
       let lastVol = 0;
+      let stopped = false;
+      let pollTimer: number | null = null;
+      const startPoll = () => {
+        if (stopped || pollTimer != null) return;
+        pollTimer = window.setInterval(() => {
+          void (async () => {
+            try {
+              const res = await fetch(
+                `/api/td/price?symbol=${encodeURIComponent(symbol)}`,
+                { cache: "no-store" },
+              );
+              if (!res.ok) return;
+              const json = (await res.json()) as { price?: number | string };
+              const price = Number(json.price);
+              if (!Number.isFinite(price)) return;
+              onTick({ tsMs: Date.now(), price, size: 0 });
+            } catch {
+              /* ignore poll errors */
+            }
+          })();
+        }, 1000);
+      };
       const beat = window.setInterval(() => {
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ action: "heartbeat" }));
@@ -90,6 +130,10 @@ export function createTwelveDataTicks(): TickSource {
       }, 10_000);
       ws.addEventListener("open", () => {
         ws.send(JSON.stringify({ action: "subscribe", params: { symbols: symbol } }));
+      });
+      ws.addEventListener("error", () => startPoll());
+      ws.addEventListener("close", () => {
+        if (!stopped) startPoll();
       });
       ws.addEventListener("message", (ev) => {
         try {
@@ -111,7 +155,9 @@ export function createTwelveDataTicks(): TickSource {
         }
       });
       return () => {
+        stopped = true;
         window.clearInterval(beat);
+        if (pollTimer != null) window.clearInterval(pollTimer);
         try {
           ws.close();
         } catch {

@@ -19,6 +19,18 @@ describe("ingest", () => {
     assert.equal(eng.canonical.pedigree[0]?.tickCount, 2);
   });
 
+  it("size-0 quotes update the last bar instead of opening a zero-volume bar", () => {
+    const eng = new IngestEngine("1m");
+    const start = periodStartMs(1_700_000_000_000, "1m");
+    eng.nowMs = () => start + 3_600_000;
+    eng.setHistory([bar(start, [100, 101, 99, 100], 50)], "1m");
+    eng.pushTick(tick(start + 3_600_000, 100.5, 0));
+    assert.equal(eng.canonical.length, 1);
+    assert.equal(eng.canonical.close[0], 100.5);
+    assert.equal(eng.canonical.high[0], 101);
+    assert.equal(eng.canonical.volume[0], 50);
+  });
+
   it("seals the previous bar and appends when the tick is in the next bucket", () => {
     const eng = new IngestEngine("1m");
     const start = periodStartMs(1_700_000_000_000, "1m");

@@ -6,7 +6,12 @@ import {
   type Timeframe,
 } from "@lumen-chart/canvas";
 import { scrambleTicks, type ScrambleKind } from "./data/scramble.ts";
-import { synthBars, synthTick } from "./data/synthetic.ts";
+import { hashSymbol, synthBars, synthTick } from "./data/synthetic.ts";
+import {
+  createTwelveDataHistory,
+  createTwelveDataTicks,
+  probeProxy,
+} from "./data/twelve-data.ts";
 
 const TIMEFRAME_LABELS: Timeframe[] = [...TIMEFRAMES];
 const SCALE_MODES: PriceScaleMode[] = ["robust", "fit-all", "fit-body", "locked"];
@@ -17,6 +22,9 @@ let synthTimer: ReturnType<typeof setInterval> | null = null;
 let currentTf: Timeframe = "5m";
 let currentSymbol = "AAPL";
 let usingLive = false;
+let feedError = false;
+let loadGen = 0;
+let symbolDebounce: ReturnType<typeof setTimeout> | null = null;
 
 const host = document.querySelector<HTMLElement>("#chart")!;
 const connEl = document.querySelector("#conn")!;
@@ -47,13 +55,15 @@ function setConn(state: string): void {
 let stickyNote: string | null = null;
 
 function setFeedNote(msg: string): void {
-  feedNote.textContent = stickyNote ? `${stickyNote} · ${msg}` : msg;
+  const text = stickyNote ? `${stickyNote} · ${msg}` : msg;
+  feedNote.textContent = text;
+  feedNote.classList.toggle("hidden", !text);
 }
 
 function paintStatus(): void {
   if (!chart) return;
   const snap = chart.snapshot();
-  setConn(snap.connection);
+  if (!feedError) setConn(snap.connection);
   const bar = snap.hoverBar ?? snap.lastBar;
   if (bar) {
     ohlcEl.textContent = `O ${fmt(bar.open)}  H ${fmt(bar.high)}  L ${fmt(bar.low)}  C ${fmt(bar.close)}  V ${Math.round(bar.volume)}`;
@@ -80,23 +90,29 @@ function stopFeed(): void {
   }
 }
 
+function applySymbolInput(raw: string): string {
+  const next = (raw.trim() || "AAPL").toUpperCase();
+  symbolInput.value = next;
+  return next;
+}
+
 async function loadSymbol(symbol: string, tf: Timeframe): Promise<void> {
-  currentSymbol = symbol.toUpperCase();
+  const gen = ++loadGen;
+  currentSymbol = applySymbolInput(symbol);
   currentTf = tf;
   stopFeed();
   if (!chart) chart = mountChart();
   setConn("reconnecting");
 
-  // Compile-time: production/Pages builds force LUMEN_HAS_KEY false so this
-  // branch is dropped. The local Vite proxy is the only Twelve Data path.
-  if (import.meta.env.LUMEN_HAS_KEY) {
+  feedError = false;
+  const probe = await probeProxy();
+  if (gen !== loadGen) return;
+  if (probe.hasKey) {
     usingLive = true;
-    setFeedNote("Twelve Data via local proxy (browser never sees TWELVE_DATA_API_KEY).");
+    setFeedNote("");
     try {
-      const { createTwelveDataHistory, createTwelveDataTicks } = await import(
-        "./data/twelve-data.ts"
-      );
       const bars = await createTwelveDataHistory().load(currentSymbol, tf);
+      if (gen !== loadGen) return;
       chart.setHistory(bars, tf);
       chart.setTimeframe(tf);
       const ticks = scrambleTicks(createTwelveDataTicks());
@@ -109,24 +125,36 @@ async function loadSymbol(symbol: string, tf: Timeframe): Promise<void> {
       paintStatus();
       return;
     } catch (err) {
-      setFeedNote(`Twelve Data failed (${String(err)}). Falling back to synthetic.`);
+      if (gen !== loadGen) return;
+      showVendorError(err);
+      return;
     }
-  } else {
-    setFeedNote(
-      import.meta.env.LUMEN_STATIC
-        ? "Public demo: synthetic 1 Hz feed. No vendor API key on GitHub Pages."
-        : "No TWELVE_DATA_API_KEY in the demo proxy. Synthetic 1 Hz feed — scramble still works.",
-    );
   }
 
   usingLive = false;
+  setFeedNote("");
   // Keep 1m as canonical for intraday so timeframe switches aggregate in core.
   const canonical: Timeframe = tf === "1d" || tf === "4h" ? tf : "1m";
-  const bars = synthBars(canonical === "1m" ? 2400 : 720, canonical);
+  const bars = synthBars(canonical === "1m" ? 2400 : 720, canonical, hashSymbol(currentSymbol));
+  if (gen !== loadGen) return;
   chart.setHistory(bars, canonical);
   chart.setTimeframe(tf);
   startSynthetic();
   paintStatus();
+}
+
+function showVendorError(err: unknown): void {
+  feedError = true;
+  stopFeed();
+  chart?.setHistory([], currentTf);
+  ohlcEl.textContent = "OHLC —";
+  hoverEl.textContent = "Pedigree — hover a candle";
+  clipEl.classList.add("hidden");
+  clipEl.textContent = "";
+  setFeedNote(
+    `Twelve Data failed (${String(err)}). No synthetic candles while a vendor key is bound.`,
+  );
+  setConn("error");
 }
 
 function startSynthetic(): void {
@@ -196,13 +224,28 @@ clipEl.addEventListener("keydown", (e) => {
   if ((e as KeyboardEvent).key === "Enter") chart?.includeClipped();
 });
 
+function requestSymbol(raw: string): void {
+  if (symbolDebounce) {
+    clearTimeout(symbolDebounce);
+    symbolDebounce = null;
+  }
+  void loadSymbol(raw, currentTf);
+}
+
 symbolInput.addEventListener("change", () => {
-  void loadSymbol(symbolInput.value.trim() || "AAPL", currentTf);
+  requestSymbol(symbolInput.value);
+});
+symbolInput.addEventListener("input", () => {
+  if (symbolDebounce) clearTimeout(symbolDebounce);
+  symbolDebounce = setTimeout(() => {
+    symbolDebounce = null;
+    void loadSymbol(symbolInput.value, currentTf);
+  }, 400);
 });
 symbolInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
     e.preventDefault();
-    void loadSymbol(symbolInput.value.trim() || "AAPL", currentTf);
+    requestSymbol(symbolInput.value);
   }
 });
 
@@ -225,9 +268,27 @@ document.querySelectorAll<HTMLButtonElement>("[data-scramble]").forEach((btn) =>
       if (!live) return;
       live.beginReconnect();
       setConn("reconnecting");
+      if (usingLive) {
+        void (async () => {
+          try {
+            const bars = await createTwelveDataHistory().load(currentSymbol, currentTf);
+            live.mergeSnapshot(bars, currentTf);
+            feedError = false;
+            setConn("live");
+            paintStatus();
+          } catch (err) {
+            feedError = true;
+            setFeedNote(
+              `Reconnect snapshot failed (${String(err)}). Not filling with fake candles.`,
+            );
+            setConn("error");
+          }
+        })();
+        return;
+      }
       window.setTimeout(() => {
         const native = live.engine.ingest.canonicalTimeframe;
-        live.mergeSnapshot(synthBars(80, native), native);
+        live.mergeSnapshot(synthBars(80, native, hashSymbol(currentSymbol)), native);
         setConn("live");
         paintStatus();
       }, 700);

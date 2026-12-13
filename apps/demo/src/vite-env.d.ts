@@ -1,6 +1,5 @@
 interface ImportMetaEnv {
-  readonly LUMEN_HAS_KEY: boolean;
-  readonly LUMEN_STATIC: boolean;
+  readonly BASE_URL: string;
 }
 
 interface ImportMeta {

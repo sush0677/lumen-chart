@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from "vite";
 import { fileURLToPath } from "node:url";
+import { twelveVitePlugin } from "./proxy/twelve-proxy.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -17,18 +18,25 @@ function assertNoVendorKeyInClient(): void {
 export default defineConfig(({ mode, command }) => {
   assertNoVendorKeyInClient();
   const env = loadEnv(mode, root, "");
-  // Static / Pages builds never see a vendor key. Local `vite` (serve) may
-  // inject TWELVE_DATA_API_KEY into the *server* proxy only.
+  // Server-only, and only for `vite` dev. Never define this into the client;
+  // never copy the key into process.env during `vite build` (Pages / dist).
+  if (
+    command !== "build" &&
+    env.TWELVE_DATA_API_KEY &&
+    !process.env.TWELVE_DATA_API_KEY
+  ) {
+    process.env.TWELVE_DATA_API_KEY = env.TWELVE_DATA_API_KEY;
+  }
+
   const staticDemo = command === "build";
-  const key = staticDemo
-    ? ""
-    : env.TWELVE_DATA_API_KEY || process.env.TWELVE_DATA_API_KEY || "";
-  const pagesBase = process.env.LUMEN_BASE ?? "/lumen-chart/";
+  // Pages workflow sets LUMEN_BASE=/lumen-chart/. Cursor / npm start uses "/".
+  const base = staticDemo ? (process.env.LUMEN_BASE ?? "/") : "/";
 
   return {
     envDir: root,
     envPrefix: "VITE_",
-    base: staticDemo ? pagesBase : "/",
+    base,
+    plugins: staticDemo ? [] : [twelveVitePlugin()],
     resolve: {
       alias: {
         "@lumen-chart/core": fileURLToPath(
@@ -42,31 +50,6 @@ export default defineConfig(({ mode, command }) => {
     server: {
       host: "127.0.0.1",
       port: 5173,
-      proxy: {
-        "/api/td": {
-          target: "https://api.twelvedata.com",
-          changeOrigin: true,
-          rewrite(path) {
-            const stripped = path.replace(/^\/api\/td/, "");
-            const u = new URL(stripped, "https://api.twelvedata.com");
-            if (key) u.searchParams.set("apikey", key);
-            return u.pathname + u.search;
-          },
-        },
-        "/api/quotes": {
-          target: "wss://ws.twelvedata.com",
-          changeOrigin: true,
-          ws: true,
-          rewrite() {
-            const q = key ? `?apikey=${encodeURIComponent(key)}` : "";
-            return `/v1/quotes/price${q}`;
-          },
-        },
-      },
-    },
-    define: {
-      "import.meta.env.LUMEN_HAS_KEY": JSON.stringify(Boolean(key)),
-      "import.meta.env.LUMEN_STATIC": JSON.stringify(staticDemo),
     },
     build: {
       sourcemap: false,

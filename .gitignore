@@ -1,0 +1,14 @@
+node_modules/
+dist/
+build/
+.vite/
+.turbo/
+coverage/
+*.log
+.env
+.env.local
+.DS_Store
+.idea/
+.vscode/
+*.tsbuildinfo
+apps/demo/public/lumen-chart.iife.js

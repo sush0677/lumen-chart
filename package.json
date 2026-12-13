@@ -1,0 +1,26 @@
+{
+  "name": "lumen-chart-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lumen: portable TypeScript charting core with Canvas adapter",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @lumen-chart/core && npm run build -w @lumen-chart/canvas",
+    "typecheck": "npm run typecheck -w @lumen-chart/core && npm run typecheck -w @lumen-chart/canvas && npm run typecheck -w @lumen-chart/demo",
+    "test": "tsx --test tests/**/*.test.ts",
+    "demo": "npm run dev -w @lumen-chart/demo",
+    "assert:no-dom": "node scripts/assert-no-dom.mjs"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}

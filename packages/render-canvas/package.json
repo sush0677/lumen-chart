@@ -1,0 +1,24 @@
+{
+  "name": "@lumen-chart/canvas",
+  "version": "0.1.0",
+  "description": "Canvas 2D adapter for Lumen. Owns pointer, resize, rAF, destroy().",
+  "type": "module",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "src"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node ../../scripts/bundle-iife.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@lumen-chart/core": "0.1.0"
+  }
+}

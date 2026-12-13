@@ -6,7 +6,7 @@ No Lightweight Charts. No uPlot. No ECharts. No React. The math lives in `packag
 
 ## Live demo
 
-**Shareable live demo (real Twelve Data):** the Cursor-hosted Node app (`apps/demo/server.mjs`). That is the public URL to send people. The browser talks only to `/api/status`, `/api/td/time_series`, and `/api/quotes`. The vendor key stays on the server; when the proxy has a key, the demo loads vendor candles and does **not** fall back to fake data.
+**Shareable live demo:** the Cursor-hosted Node app (`apps/demo/server.mjs`). Anyone can open the public URL (synthetic 1 Hz). Signed-in Cursor viewers get real Twelve Data candles through the same-origin proxy; anonymous visitors never trigger vendor calls. The browser talks only to `/api/status`, `/api/td/time_series`, and `/api/quotes`. The vendor key stays on the server.
 
 **GitHub Pages (synthetic-only):** https://sush0677.github.io/lumen-chart/
 
@@ -121,7 +121,7 @@ npm start        # serves dist + proxy on PORT (default 4173)
 
 Bind **`TWELVE_DATA_API_KEY`** on the host (Cursor: [Apps → App Secrets](https://cursor.com/dashboard/apps/security/secrets)). Never put the value in git, `VITE_*`, chat, or the Pages workflow. Local `npm start` / `npm run demo` read `.env` at process start — restart after you change it. A Cursor-bound secret is injected by the host; add it in the dashboard, never in this repo.
 
-The client probes `/api/status`. If `hasKey` is true, it uses vendor history + quotes and will **not** paint synthetic candles (a vendor error shows as `error`, not fake bars).
+The client probes `/api/status`. `hasKey` is true only for a **signed-in Cursor viewer** when the secret is bound: that viewer gets vendor history + quotes and will **not** paint synthetic candles (a vendor error shows as `error`, not fake bars). Anonymous visitors get labeled synthetic candles; `/api/td/time_series` and `/api/quotes` return 401 and never call Twelve Data.
 
 ```bash
 npm run demo:build          # static apps/demo/dist
@@ -153,7 +153,7 @@ The demo **destroy() + remount** button prints the handle count before and after
 - `.env` is gitignored. Only `TWELVE_DATA_API_KEY` is used. Never `VITE_TWELVE_DATA_API_KEY`.
 - A **client-side key cannot be fully protected.** Anyone who can intercept the browser can see whatever the page is allowed to send. The proxy keeps the Twelve Data key off the JS bundle and off WebSocket URLs in DevTools.
 - GitHub Pages is synthetic-only. `vite build` does not inline the key. `.github/workflows/pages.yml` forces an empty `TWELVE_DATA_API_KEY`. Do not add that secret to the Pages job. Do not enable a Twelve Data proxy on Pages.
-- Hosted live demo: bind `TWELVE_DATA_API_KEY` in the Cursor dashboard (or the Node host env). Do not paste the value into chat, issues, or the repo.
+- Hosted live demo: bind `TWELVE_DATA_API_KEY` in the Cursor dashboard (or the Node host env). Do not paste the value into chat, issues, or the repo. Only signed-in Cursor viewers trigger vendor calls; the public URL still works unsigned (synthetic).
 - GitHub Actions unit tests do **not** need the secret. If you add a live smoke job later, set `TWELVE_DATA_API_KEY` as a repository secret — not on Pages.
 
 ## Layout

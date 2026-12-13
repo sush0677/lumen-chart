@@ -43,17 +43,22 @@ function parseTdDatetime(datetime: string): number {
 export type ProxyStatus = {
   reachable: boolean;
   hasKey: boolean;
+  signedIn: boolean;
 };
 
 /** Runtime probe. GitHub Pages has no proxy → unreachable. Never reads a vendor key. */
 export async function probeProxy(): Promise<ProxyStatus> {
   try {
     const res = await fetch("/api/status", { cache: "no-store" });
-    if (!res.ok) return { reachable: false, hasKey: false };
-    const json = (await res.json()) as { hasKey?: boolean };
-    return { reachable: true, hasKey: Boolean(json.hasKey) };
+    if (!res.ok) return { reachable: false, hasKey: false, signedIn: false };
+    const json = (await res.json()) as { hasKey?: boolean; signedIn?: boolean };
+    return {
+      reachable: true,
+      hasKey: Boolean(json.hasKey),
+      signedIn: Boolean(json.signedIn),
+    };
   } catch {
-    return { reachable: false, hasKey: false };
+    return { reachable: false, hasKey: false, signedIn: false };
   }
 }
 

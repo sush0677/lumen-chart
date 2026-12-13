@@ -97,7 +97,9 @@ async function loadSymbol(symbol: string, tf: Timeframe): Promise<void> {
   const probe = await probeProxy();
   if (probe.hasKey) {
     usingLive = true;
-    setFeedNote("Twelve Data via same-origin proxy. The vendor key stays on the server.");
+    setFeedNote(
+      "Twelve Data via same-origin proxy (signed-in Cursor viewer). The vendor key stays on the server.",
+    );
     try {
       const bars = await createTwelveDataHistory().load(currentSymbol, tf);
       chart.setHistory(bars, tf);
@@ -123,9 +125,11 @@ async function loadSymbol(symbol: string, tf: Timeframe): Promise<void> {
 
   usingLive = false;
   setFeedNote(
-    probe.reachable
-      ? "Proxy is up but no vendor key is bound. Synthetic 1 Hz feed."
-      : "Static demo (GitHub Pages / no proxy): synthetic 1 Hz. Live data needs the Node host + bound key.",
+    !probe.reachable
+      ? "Static demo (GitHub Pages / no proxy): synthetic 1 Hz. Live data needs the Node host + bound key."
+      : probe.signedIn
+        ? "Signed in, but no vendor key is bound. Synthetic 1 Hz feed."
+        : "Public demo: synthetic 1 Hz. Sign in to Cursor for real Twelve Data candles.",
   );
   // Keep 1m as canonical for intraday so timeframe switches aggregate in core.
   const canonical: Timeframe = tf === "1d" || tf === "4h" ? tf : "1m";

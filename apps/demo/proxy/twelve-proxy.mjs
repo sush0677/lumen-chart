@@ -7,6 +7,7 @@
 
 import fs from "node:fs";
 import { WebSocket, WebSocketServer } from "ws";
+import { getIdentity } from "../../../cursor/identity.ts";
 
 const TD_REST = "https://api.twelvedata.com/time_series";
 const TD_WS = "wss://ws.twelvedata.com/v1/quotes/price";
@@ -90,6 +91,12 @@ function pathnameOf(req) {
   }
 }
 
+/** Paid vendor routes: only a verified Cursor person. Never logs identity. */
+async function signedInPerson(req) {
+  const identity = await getIdentity(req);
+  return identity.verified === true && identity.kind === "person";
+}
+
 function sanitizeClientFrame(raw) {
   let msg;
   try {
@@ -120,14 +127,24 @@ export async function handleTwelveHttp(req, res) {
   const path = url.pathname;
 
   if (path === "/api/status" && (req.method === "GET" || req.method === "HEAD")) {
-    const hasKey = Boolean(readApiKey());
-    json(res, 200, { hasKey, vendor: "twelvedata", live: hasKey });
+    const signedIn = await signedInPerson(req);
+    const canLive = signedIn && Boolean(readApiKey());
+    json(res, 200, {
+      hasKey: canLive,
+      signedIn,
+      vendor: "twelvedata",
+      live: canLive,
+    });
     return true;
   }
 
   if (path === "/api/td/time_series") {
     if (req.method !== "GET") {
       json(res, 405, { error: "method not allowed" });
+      return true;
+    }
+    if (!(await signedInPerson(req))) {
+      json(res, 401, { error: "sign in required" });
       return true;
     }
     if (rateLimited(clientIp(req), 30, 60_000)) {
@@ -207,42 +224,56 @@ export function attachQuotesUpgrade(httpServer) {
   const wss = new WebSocketServer({ noServer: true });
   httpServer.on("upgrade", (req, socket, head) => {
     if (pathnameOf(req) !== "/api/quotes") return;
-    const key = readApiKey();
-    if (!key) {
-      socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
-      socket.destroy();
-      return;
-    }
-    if (rateLimited(clientIp(req), 8, 60_000)) {
-      socket.write("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
-      socket.destroy();
-      return;
-    }
-    wss.handleUpgrade(req, socket, head, (client) => {
-      const upstream = new WebSocket(`${TD_WS}?apikey=${encodeURIComponent(key)}`);
-      upstream.on("message", (data, isBinary) => {
-        if (client.readyState === WebSocket.OPEN) client.send(data, { binary: isBinary });
+    void (async () => {
+      if (!(await signedInPerson(req))) {
+        socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+        socket.destroy();
+        return;
+      }
+      const key = readApiKey();
+      if (!key) {
+        socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
+        socket.destroy();
+        return;
+      }
+      if (rateLimited(clientIp(req), 8, 60_000)) {
+        socket.write("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
+        socket.destroy();
+        return;
+      }
+      wss.handleUpgrade(req, socket, head, (client) => {
+        const upstream = new WebSocket(`${TD_WS}?apikey=${encodeURIComponent(key)}`);
+        upstream.on("message", (data, isBinary) => {
+          if (client.readyState === WebSocket.OPEN) client.send(data, { binary: isBinary });
+        });
+        client.on("message", (data) => {
+          const frame = sanitizeClientFrame(data);
+          if (frame && upstream.readyState === WebSocket.OPEN) upstream.send(frame);
+        });
+        const closeBoth = () => {
+          try {
+            client.close();
+          } catch {
+            /* ignore */
+          }
+          try {
+            upstream.close();
+          } catch {
+            /* ignore */
+          }
+        };
+        client.on("close", closeBoth);
+        upstream.on("close", closeBoth);
+        client.on("error", closeBoth);
+        upstream.on("error", closeBoth);
       });
-      client.on("message", (data) => {
-        const frame = sanitizeClientFrame(data);
-        if (frame && upstream.readyState === WebSocket.OPEN) upstream.send(frame);
-      });
-      const closeBoth = () => {
-        try {
-          client.close();
-        } catch {
-          /* ignore */
-        }
-        try {
-          upstream.close();
-        } catch {
-          /* ignore */
-        }
-      };
-      client.on("close", closeBoth);
-      upstream.on("close", closeBoth);
-      client.on("error", closeBoth);
-      upstream.on("error", closeBoth);
+    })().catch(() => {
+      try {
+        socket.write("HTTP/1.1 500 Internal Server Error\r\nConnection: close\r\n\r\n");
+      } catch {
+        /* ignore */
+      }
+      socket.destroy();
     });
   });
 }

@@ -4,9 +4,13 @@ A **zero-dependency** TypeScript charting core with a Canvas 2D adapter. History
 
 No Lightweight Charts. No uPlot. No ECharts. No React. The math lives in `packages/core` so a later Flutter `CustomPainter` can consume the same draw commands.
 
+Session log (important asks only): [`docs/ai-transcript.md`](docs/ai-transcript.md).
+
 ## Live demo
 
-**Shareable live demo:** the Cursor-hosted Node app (`apps/demo/server.mjs`). Anyone can open the public URL (synthetic 1 Hz). Signed-in Cursor viewers get real Twelve Data candles through the same-origin proxy; anonymous visitors never trigger vendor calls. The browser talks only to `/api/status`, `/api/td/time_series`, and `/api/quotes`. The vendor key stays on the server.
+**Public app:** https://lumen-chart.apps.grok.bot  
+
+Anyone with the link can open it. Unsigned visitors see synthetic candles. Signed-in Cursor viewers can get real Twelve Data through the same-origin proxy (`apps/demo/server.mjs` / hosted `/api/*`). Anonymous traffic never calls the vendor. The browser talks only to `/api/status`, `/api/td/time_series`, `/api/td/price`, and `/api/quotes`. The vendor key stays on the server (Apps → App Secrets), never in this repo.
 
 **GitHub Pages (synthetic-only):** https://sush0677.github.io/lumen-chart/
 
@@ -121,7 +125,7 @@ npm start        # serves dist + proxy on PORT (default 4173)
 
 Bind **`TWELVE_DATA_API_KEY`** on the host (Cursor: [Apps → App Secrets](https://cursor.com/dashboard/apps/security/secrets)). Never put the value in git, `VITE_*`, chat, or the Pages workflow. Local `npm start` / `npm run demo` read `.env` at process start — restart after you change it. A Cursor-bound secret is injected by the host; add it in the dashboard, never in this repo.
 
-The client probes `/api/status`. `hasKey` is true only for a **signed-in Cursor viewer** when the secret is bound: that viewer gets vendor history + quotes and will **not** paint synthetic candles (a vendor error shows as `error`, not fake bars). Anonymous visitors get labeled synthetic candles; `/api/td/time_series` and `/api/quotes` return 401 and never call Twelve Data.
+The client probes `/api/status`. `hasKey` is true only for a **signed-in Cursor viewer** when the secret is bound: that viewer gets vendor history + quotes and will **not** paint synthetic candles (a vendor error clears the chart and shows `error`, not fake bars). Anonymous visitors get synthetic candles with no status banner; `/api/td/time_series` and `/api/quotes` return 401 and never call Twelve Data.
 
 ```bash
 npm run demo:build          # static apps/demo/dist

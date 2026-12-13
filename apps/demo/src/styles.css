@@ -107,6 +107,7 @@ i.repaired { background: var(--repaired); }
 }
 .pill-state.live { color: var(--up); border-color: var(--up); }
 .pill-state.reconnecting, .pill-state.merging { color: var(--accent); border-color: var(--accent); }
+.pill-state.error { color: var(--down); border-color: var(--down); }
 .clip {
   font-size: 12px;
   background: #2a2110;

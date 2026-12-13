@@ -9,11 +9,13 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build -w @lumen-chart/core && npm run build -w @lumen-chart/canvas",
+    "build": "npm run build -w @lumen-chart/core && npm run build -w @lumen-chart/canvas && npm run demo:build",
+    "start": "node apps/demo/server.mjs",
     "typecheck": "npm run typecheck -w @lumen-chart/core && npm run typecheck -w @lumen-chart/canvas && npm run typecheck -w @lumen-chart/demo",
     "test": "tsx --test tests/**/*.test.ts",
     "demo": "npm run dev -w @lumen-chart/demo",
     "demo:build": "npm run build -w @lumen-chart/demo",
+    "demo:host": "node apps/demo/server.mjs",
     "assert:no-dom": "node scripts/assert-no-dom.mjs",
     "assert:static-demo": "node scripts/assert-static-demo.mjs"
   },

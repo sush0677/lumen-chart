@@ -7,6 +7,11 @@ import {
 } from "@lumen-chart/canvas";
 import { scrambleTicks, type ScrambleKind } from "./data/scramble.ts";
 import { synthBars, synthTick } from "./data/synthetic.ts";
+import {
+  createTwelveDataHistory,
+  createTwelveDataTicks,
+  probeProxy,
+} from "./data/twelve-data.ts";
 
 const TIMEFRAME_LABELS: Timeframe[] = [...TIMEFRAMES];
 const SCALE_MODES: PriceScaleMode[] = ["robust", "fit-all", "fit-body", "locked"];
@@ -17,6 +22,7 @@ let synthTimer: ReturnType<typeof setInterval> | null = null;
 let currentTf: Timeframe = "5m";
 let currentSymbol = "AAPL";
 let usingLive = false;
+let feedError = false;
 
 const host = document.querySelector<HTMLElement>("#chart")!;
 const connEl = document.querySelector("#conn")!;
@@ -53,7 +59,7 @@ function setFeedNote(msg: string): void {
 function paintStatus(): void {
   if (!chart) return;
   const snap = chart.snapshot();
-  setConn(snap.connection);
+  if (!feedError) setConn(snap.connection);
   const bar = snap.hoverBar ?? snap.lastBar;
   if (bar) {
     ohlcEl.textContent = `O ${fmt(bar.open)}  H ${fmt(bar.high)}  L ${fmt(bar.low)}  C ${fmt(bar.close)}  V ${Math.round(bar.volume)}`;
@@ -87,15 +93,12 @@ async function loadSymbol(symbol: string, tf: Timeframe): Promise<void> {
   if (!chart) chart = mountChart();
   setConn("reconnecting");
 
-  // Compile-time: production/Pages builds force LUMEN_HAS_KEY false so this
-  // branch is dropped. The local Vite proxy is the only Twelve Data path.
-  if (import.meta.env.LUMEN_HAS_KEY) {
+  feedError = false;
+  const probe = await probeProxy();
+  if (probe.hasKey) {
     usingLive = true;
-    setFeedNote("Twelve Data via local proxy (browser never sees TWELVE_DATA_API_KEY).");
+    setFeedNote("Twelve Data via same-origin proxy. The vendor key stays on the server.");
     try {
-      const { createTwelveDataHistory, createTwelveDataTicks } = await import(
-        "./data/twelve-data.ts"
-      );
       const bars = await createTwelveDataHistory().load(currentSymbol, tf);
       chart.setHistory(bars, tf);
       chart.setTimeframe(tf);
@@ -109,17 +112,21 @@ async function loadSymbol(symbol: string, tf: Timeframe): Promise<void> {
       paintStatus();
       return;
     } catch (err) {
-      setFeedNote(`Twelve Data failed (${String(err)}). Falling back to synthetic.`);
+      feedError = true;
+      setFeedNote(
+        `Twelve Data failed (${String(err)}). No synthetic candles while a vendor key is bound.`,
+      );
+      setConn("error");
+      return;
     }
-  } else {
-    setFeedNote(
-      import.meta.env.LUMEN_STATIC
-        ? "Public demo: synthetic 1 Hz feed. No vendor API key on GitHub Pages."
-        : "No TWELVE_DATA_API_KEY in the demo proxy. Synthetic 1 Hz feed — scramble still works.",
-    );
   }
 
   usingLive = false;
+  setFeedNote(
+    probe.reachable
+      ? "Proxy is up but no vendor key is bound. Synthetic 1 Hz feed."
+      : "Static demo (GitHub Pages / no proxy): synthetic 1 Hz. Live data needs the Node host + bound key.",
+  );
   // Keep 1m as canonical for intraday so timeframe switches aggregate in core.
   const canonical: Timeframe = tf === "1d" || tf === "4h" ? tf : "1m";
   const bars = synthBars(canonical === "1m" ? 2400 : 720, canonical);
@@ -225,6 +232,24 @@ document.querySelectorAll<HTMLButtonElement>("[data-scramble]").forEach((btn) =>
       if (!live) return;
       live.beginReconnect();
       setConn("reconnecting");
+      if (usingLive) {
+        void (async () => {
+          try {
+            const bars = await createTwelveDataHistory().load(currentSymbol, currentTf);
+            live.mergeSnapshot(bars, currentTf);
+            feedError = false;
+            setConn("live");
+            paintStatus();
+          } catch (err) {
+            feedError = true;
+            setFeedNote(
+              `Reconnect snapshot failed (${String(err)}). Not filling with fake candles.`,
+            );
+            setConn("error");
+          }
+        })();
+        return;
+      }
       window.setTimeout(() => {
         const native = live.engine.ingest.canonicalTimeframe;
         live.mergeSnapshot(synthBars(80, native), native);

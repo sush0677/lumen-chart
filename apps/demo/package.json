@@ -8,11 +8,13 @@
     "build": "vite build",
     "build:iife": "vite build --config vite.lib.config.ts",
     "preview": "vite preview",
+    "start": "node server.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@lumen-chart/canvas": "0.1.0",
-    "@lumen-chart/core": "0.1.0"
+    "@lumen-chart/core": "0.1.0",
+    "ws": "^8.18.3"
   },
   "devDependencies": {
     "vite": "^6.3.5"

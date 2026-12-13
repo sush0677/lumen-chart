@@ -6,11 +6,11 @@ No Lightweight Charts. No uPlot. No ECharts. No React. The math lives in `packag
 
 ## Live demo
 
-**https://sush0677.github.io/lumen-chart/**
+**GitHub Pages (synthetic-only):** https://sush0677.github.io/lumen-chart/
 
-Static GitHub Pages build of `apps/demo`. Synthetic **1 Hz** ticks, pedigree overlay, scramble harness, and explainable scale. No `TWELVE_DATA_API_KEY` in the client, this repo, or the Pages deploy. There is **no** live Twelve Data proxy on Pages.
+Static build of `apps/demo`. Synthetic **1 Hz** ticks, pedigree overlay, scramble harness, and explainable scale. No `TWELVE_DATA_API_KEY` in the client, this repo, or the Pages deploy. Pages cannot hold a vendor secret; do not add one to the Pages workflow.
 
-Live vendor data is local-only: `npm run demo` with a `.env` key, injected by the Vite **server** proxy.
+**Real Twelve Data** needs the same-origin proxy (`apps/demo/server.mjs` or Vite dev). The browser only talks to `/api/status`, `/api/td/time_series`, and `/api/quotes`. When that proxy has a key, the demo loads vendor candles and does **not** fall back to fake data.
 
 ## 30-second embed
 
@@ -92,6 +92,8 @@ Multiple ticks in one frame coalesce to **one** `requestAnimationFrame` paint.
 
 ## How to run the demo
 
+### Local, real Twelve Data
+
 ```bash
 git clone https://github.com/sush0677/lumen-chart.git
 cd lumen-chart
@@ -104,14 +106,29 @@ npm run demo
 
 Open http://localhost:5173
 
-The Vite proxy injects the key into Twelve Data REST (`/api/td/...`) and WebSocket (`/api/quotes`). The browser talks only to localhost.
+The Vite server proxy reads `TWELVE_DATA_API_KEY` and injects it into Twelve Data REST (`/api/td/time_series`) and WebSocket (`/api/quotes`). The browser never sees the key.
 
-Without a key the demo still runs: synthetic 1 Hz ticks, pedigree, scramble, and scale chip all work. That is the same feed GitHub Pages ships.
+Without a key the demo still runs: synthetic 1 Hz ticks, labeled as such. GitHub Pages is that same synthetic feed.
+
+### Hosted, real Twelve Data (Cursor / Node)
+
+GitHub Pages cannot bind the secret. Use the tiny Node host:
 
 ```bash
-npm run demo:build          # static apps/demo/dist (no key, LUMEN_BASE=/lumen-chart/)
+npm run build    # packages + apps/demo/dist (base /)
+npm start        # serves dist + proxy on PORT (default 4173)
+```
+
+Bind **`TWELVE_DATA_API_KEY`** on the host (Cursor: [Apps → App Secrets](https://cursor.com/dashboard/apps/security/secrets)). Never put the value in git, `VITE_*`, chat, or the Pages workflow. Local `npm start` / `npm run demo` read `.env` at process start — restart after you change it. A Cursor-bound secret is injected by the host; add it in the dashboard, never in this repo.
+
+The client probes `/api/status`. If `hasKey` is true, it uses vendor history + quotes and will **not** paint synthetic candles (a vendor error shows as `error`, not fake bars).
+
+```bash
+npm run demo:build          # static apps/demo/dist
 npm run assert:static-demo  # fail if a vendor key/host leaked into dist
 ```
+
+Pages CI sets `LUMEN_BASE=/lumen-chart/` and an empty `TWELVE_DATA_API_KEY`.
 
 ```bash
 npm run assert:no-dom   # core stays portable
@@ -134,16 +151,17 @@ The demo **destroy() + remount** button prints the handle count before and after
 
 - Series live in the store. The canvas is a view. No `data-*` blobs.
 - `.env` is gitignored. Only `TWELVE_DATA_API_KEY` is used. Never `VITE_TWELVE_DATA_API_KEY`.
-- A **client-side key cannot be fully protected.** Anyone who can intercept the browser can see whatever the page is allowed to send. The local proxy keeps the Twelve Data key off the JS bundle and off WebSocket URLs in DevTools for `npm run demo`.
-- GitHub Pages is synthetic-only. `vite build` and `.github/workflows/pages.yml` force an empty `TWELVE_DATA_API_KEY`. Do not add that secret to the Pages job. Do not enable a Twelve Data proxy on Pages.
-- GitHub Actions unit tests do **not** need the secret. If you add a live smoke job later, set `TWELVE_DATA_API_KEY` as a repository secret — do not paste it into chat, issues, or the repo. Do not wire it into Pages.
+- A **client-side key cannot be fully protected.** Anyone who can intercept the browser can see whatever the page is allowed to send. The proxy keeps the Twelve Data key off the JS bundle and off WebSocket URLs in DevTools.
+- GitHub Pages is synthetic-only. `vite build` does not inline the key. `.github/workflows/pages.yml` forces an empty `TWELVE_DATA_API_KEY`. Do not add that secret to the Pages job. Do not enable a Twelve Data proxy on Pages.
+- Hosted live demo: bind `TWELVE_DATA_API_KEY` in the Cursor dashboard (or the Node host env). Do not paste the value into chat, issues, or the repo.
+- GitHub Actions unit tests do **not** need the secret. If you add a live smoke job later, set `TWELVE_DATA_API_KEY` as a repository secret — not on Pages.
 
 ## Layout
 
 ```
 packages/core/           pure TypeScript engine
 packages/render-canvas/  Canvas 2D, pointer/touch, rAF, destroy()
-apps/demo/               vanilla HTML + TS + Vite proxy
+apps/demo/               vanilla HTML + TS; Vite plugin + Node host (`server.mjs`)
 tests/                   Node tests (ingest, dupes, reorder, reconnect, scale)
 ```
 

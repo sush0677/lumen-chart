@@ -19,9 +19,13 @@
     "assert:no-dom": "node scripts/assert-no-dom.mjs",
     "assert:static-demo": "node scripts/assert-static-demo.mjs"
   },
+  "dependencies": {
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "ws": "^8.18.3"
+  },
   "devDependencies": {
-    "tsx": "^4.19.4",
-    "typescript": "^5.8.3"
+    "tsx": "^4.19.4"
   },
   "engines": {
     "node": ">=20"

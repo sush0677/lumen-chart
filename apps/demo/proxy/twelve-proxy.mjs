@@ -260,7 +260,11 @@ export function twelveVitePlugin() {
           next(err);
         }
       });
-      if (server.httpServer) attachQuotesUpgrade(server.httpServer);
+      const attach = () => {
+        if (server.httpServer) attachQuotesUpgrade(server.httpServer);
+      };
+      attach();
+      return attach;
     },
   };
 }

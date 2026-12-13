@@ -14,9 +14,7 @@
   "dependencies": {
     "@lumen-chart/canvas": "0.1.0",
     "@lumen-chart/core": "0.1.0",
+    "vite": "^6.3.5",
     "ws": "^8.18.3"
-  },
-  "devDependencies": {
-    "vite": "^6.3.5"
   }
 }

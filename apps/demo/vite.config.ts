@@ -18,8 +18,13 @@ function assertNoVendorKeyInClient(): void {
 export default defineConfig(({ mode, command }) => {
   assertNoVendorKeyInClient();
   const env = loadEnv(mode, root, "");
-  // Server-only. Never define this into the client; never use a VITE_ prefix.
-  if (env.TWELVE_DATA_API_KEY && !process.env.TWELVE_DATA_API_KEY) {
+  // Server-only, and only for `vite` dev. Never define this into the client;
+  // never copy the key into process.env during `vite build` (Pages / dist).
+  if (
+    command !== "build" &&
+    env.TWELVE_DATA_API_KEY &&
+    !process.env.TWELVE_DATA_API_KEY
+  ) {
     process.env.TWELVE_DATA_API_KEY = env.TWELVE_DATA_API_KEY;
   }
 

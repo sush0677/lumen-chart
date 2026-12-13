@@ -6,11 +6,11 @@ No Lightweight Charts. No uPlot. No ECharts. No React. The math lives in `packag
 
 ## Live demo
 
+**Shareable live demo (real Twelve Data):** the Cursor-hosted Node app (`apps/demo/server.mjs`). That is the public URL to send people. The browser talks only to `/api/status`, `/api/td/time_series`, and `/api/quotes`. The vendor key stays on the server; when the proxy has a key, the demo loads vendor candles and does **not** fall back to fake data.
+
 **GitHub Pages (synthetic-only):** https://sush0677.github.io/lumen-chart/
 
-Static build of `apps/demo`. Synthetic **1 Hz** ticks, pedigree overlay, scramble harness, and explainable scale. No `TWELVE_DATA_API_KEY` in the client, this repo, or the Pages deploy. Pages cannot hold a vendor secret; do not add one to the Pages workflow.
-
-**Real Twelve Data** needs the same-origin proxy (`apps/demo/server.mjs` or Vite dev). The browser only talks to `/api/status`, `/api/td/time_series`, and `/api/quotes`. When that proxy has a key, the demo loads vendor candles and does **not** fall back to fake data.
+Static build of `apps/demo`. Synthetic **1 Hz** ticks, pedigree overlay, scramble harness, and explainable scale. No `TWELVE_DATA_API_KEY` in the client, this repo, or the Pages deploy. Pages cannot hold a vendor secret; do not add one to the Pages workflow. Do not treat the Pages URL as the live vendor demo.
 
 ## 30-second embed
 

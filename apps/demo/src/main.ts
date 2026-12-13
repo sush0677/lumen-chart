@@ -6,7 +6,7 @@ import {
   type Timeframe,
 } from "@lumen-chart/canvas";
 import { scrambleTicks, type ScrambleKind } from "./data/scramble.ts";
-import { synthBars, synthTick } from "./data/synthetic.ts";
+import { hashSymbol, synthBars, synthTick } from "./data/synthetic.ts";
 import {
   createTwelveDataHistory,
   createTwelveDataTicks,
@@ -23,6 +23,8 @@ let currentTf: Timeframe = "5m";
 let currentSymbol = "AAPL";
 let usingLive = false;
 let feedError = false;
+let loadGen = 0;
+let symbolDebounce: ReturnType<typeof setTimeout> | null = null;
 
 const host = document.querySelector<HTMLElement>("#chart")!;
 const connEl = document.querySelector("#conn")!;
@@ -88,8 +90,15 @@ function stopFeed(): void {
   }
 }
 
+function applySymbolInput(raw: string): string {
+  const next = (raw.trim() || "AAPL").toUpperCase();
+  symbolInput.value = next;
+  return next;
+}
+
 async function loadSymbol(symbol: string, tf: Timeframe): Promise<void> {
-  currentSymbol = symbol.toUpperCase();
+  const gen = ++loadGen;
+  currentSymbol = applySymbolInput(symbol);
   currentTf = tf;
   stopFeed();
   if (!chart) chart = mountChart();
@@ -97,11 +106,13 @@ async function loadSymbol(symbol: string, tf: Timeframe): Promise<void> {
 
   feedError = false;
   const probe = await probeProxy();
+  if (gen !== loadGen) return;
   if (probe.hasKey) {
     usingLive = true;
     setFeedNote("");
     try {
       const bars = await createTwelveDataHistory().load(currentSymbol, tf);
+      if (gen !== loadGen) return;
       chart.setHistory(bars, tf);
       chart.setTimeframe(tf);
       const ticks = scrambleTicks(createTwelveDataTicks());
@@ -114,6 +125,7 @@ async function loadSymbol(symbol: string, tf: Timeframe): Promise<void> {
       paintStatus();
       return;
     } catch (err) {
+      if (gen !== loadGen) return;
       feedError = true;
       setFeedNote(
         `Twelve Data failed (${String(err)}). No synthetic candles while a vendor key is bound.`,
@@ -127,7 +139,8 @@ async function loadSymbol(symbol: string, tf: Timeframe): Promise<void> {
   setFeedNote("");
   // Keep 1m as canonical for intraday so timeframe switches aggregate in core.
   const canonical: Timeframe = tf === "1d" || tf === "4h" ? tf : "1m";
-  const bars = synthBars(canonical === "1m" ? 2400 : 720, canonical);
+  const bars = synthBars(canonical === "1m" ? 2400 : 720, canonical, hashSymbol(currentSymbol));
+  if (gen !== loadGen) return;
   chart.setHistory(bars, canonical);
   chart.setTimeframe(tf);
   startSynthetic();
@@ -201,13 +214,28 @@ clipEl.addEventListener("keydown", (e) => {
   if ((e as KeyboardEvent).key === "Enter") chart?.includeClipped();
 });
 
+function requestSymbol(raw: string): void {
+  if (symbolDebounce) {
+    clearTimeout(symbolDebounce);
+    symbolDebounce = null;
+  }
+  void loadSymbol(raw, currentTf);
+}
+
 symbolInput.addEventListener("change", () => {
-  void loadSymbol(symbolInput.value.trim() || "AAPL", currentTf);
+  requestSymbol(symbolInput.value);
+});
+symbolInput.addEventListener("input", () => {
+  if (symbolDebounce) clearTimeout(symbolDebounce);
+  symbolDebounce = setTimeout(() => {
+    symbolDebounce = null;
+    void loadSymbol(symbolInput.value, currentTf);
+  }, 400);
 });
 symbolInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
     e.preventDefault();
-    void loadSymbol(symbolInput.value.trim() || "AAPL", currentTf);
+    requestSymbol(symbolInput.value);
   }
 });
 
@@ -250,7 +278,7 @@ document.querySelectorAll<HTMLButtonElement>("[data-scramble]").forEach((btn) =>
       }
       window.setTimeout(() => {
         const native = live.engine.ingest.canonicalTimeframe;
-        live.mergeSnapshot(synthBars(80, native), native);
+        live.mergeSnapshot(synthBars(80, native, hashSymbol(currentSymbol)), native);
         setConn("live");
         paintStatus();
       }, 700);

@@ -12,8 +12,8 @@ import {
   readApiKey,
   resetRateLimitsForTests,
   SYMBOL_RE,
-} from "./vendor-http.ts";
-import { getIdentity } from "../../../cursor/identity.ts";
+} from "./vendor-http.js";
+import { getIdentity } from "../../../cursor/identity.js";
 
 const TD_WS = "wss://ws.twelvedata.com/v1/quotes/price";
 const ACTIONS = new Set(["subscribe", "unsubscribe", "heartbeat"]);

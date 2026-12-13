@@ -9,7 +9,7 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build -w @lumen-chart/core && npm run build -w @lumen-chart/canvas && npm run demo:build && node scripts/copy-demo-dist.mjs",
+    "build": "npm run build -w @lumen-chart/core && npm run build -w @lumen-chart/canvas && npm run demo:build && node scripts/copy-demo-dist.mjs && node scripts/bundle-api.mjs",
     "start": "tsx apps/demo/server.mjs",
     "typecheck": "npm run typecheck -w @lumen-chart/core && npm run typecheck -w @lumen-chart/canvas && npm run typecheck -w @lumen-chart/demo",
     "test": "tsx --test tests/**/*.test.ts",

@@ -3,7 +3,7 @@
  * The browser never sees TWELVE_DATA_API_KEY. Do not import from client code.
  */
 
-import { getIdentity } from "../../../cursor/identity.ts";
+import { getIdentity } from "../../../cursor/identity.js";
 
 const TD_REST = "https://api.twelvedata.com/time_series";
 const TD_PRICE = "https://api.twelvedata.com/price";

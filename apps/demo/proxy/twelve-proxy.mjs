@@ -1,28 +1,27 @@
 /**
  * Same-origin Twelve Data proxy. The browser never sees TWELVE_DATA_API_KEY.
  *
- * Used by the Vite dev plugin and the tiny Node host (Cursor publish-app / npm start).
+ * Used by the Vite dev plugin and the tiny Node host (`npm start`).
  * Do not import this module from client code — it would leak the vendor host into the bundle.
  */
 
 import fs from "node:fs";
 import { WebSocket, WebSocketServer } from "ws";
+import {
+  handleVendorHttp,
+  readApiKey,
+  resetRateLimitsForTests,
+  SYMBOL_RE,
+} from "./vendor-http.mjs";
 import { getIdentity } from "../../../cursor/identity.ts";
 
-const TD_REST = "https://api.twelvedata.com/time_series";
 const TD_WS = "wss://ws.twelvedata.com/v1/quotes/price";
-const INTERVALS = new Set(["1min", "5min", "15min", "1h", "4h", "1day"]);
-const TIMEZONES = new Set(["UTC", "Exchange"]);
 const ACTIONS = new Set(["subscribe", "unsubscribe", "heartbeat"]);
-const SYMBOL_RE = /^[A-Za-z0-9][A-Za-z0-9._=/-]{0,31}$/;
 
 const attached = new WeakSet();
-const buckets = new Map();
+const wsBuckets = new Map();
 
-export function readApiKey() {
-  const raw = process.env.TWELVE_DATA_API_KEY;
-  return typeof raw === "string" ? raw.trim() : "";
-}
+export { handleVendorHttp, readApiKey, resetRateLimitsForTests };
 
 /** Load only TWELVE_DATA_API_KEY from a .env file. Never loads VITE_* names. */
 export function loadDotEnv(filePath) {
@@ -47,20 +46,6 @@ export function loadDotEnv(filePath) {
   }
 }
 
-export function resetRateLimitsForTests() {
-  buckets.clear();
-}
-
-function json(res, status, body) {
-  const payload = JSON.stringify(body);
-  res.writeHead(status, {
-    "content-type": "application/json; charset=utf-8",
-    "cache-control": "no-store",
-    "content-length": Buffer.byteLength(payload),
-  });
-  res.end(payload);
-}
-
 function clientIp(req) {
   const xf = req.headers?.["x-forwarded-for"];
   if (typeof xf === "string" && xf.length) return xf.split(",")[0].trim();
@@ -69,18 +54,13 @@ function clientIp(req) {
 
 function rateLimited(ip, max, windowMs) {
   const now = Date.now();
-  let b = buckets.get(ip);
+  let b = wsBuckets.get(ip);
   if (!b || now - b.start > windowMs) {
     b = { start: now, n: 0 };
-    buckets.set(ip, b);
+    wsBuckets.set(ip, b);
   }
   b.n += 1;
   return b.n > max;
-}
-
-function scrub(text, key) {
-  if (!key || !text.includes(key)) return text;
-  return text.split(key).join("[redacted]");
 }
 
 function pathnameOf(req) {
@@ -91,7 +71,6 @@ function pathnameOf(req) {
   }
 }
 
-/** Paid vendor routes: only a verified Cursor person. Never logs identity. */
 async function signedInPerson(req) {
   const identity = await getIdentity(req);
   return identity.verified === true && identity.kind === "person";
@@ -119,103 +98,35 @@ function sanitizeClientFrame(raw) {
   return JSON.stringify({ action, params: { symbols: parts.join(",") } });
 }
 
+function nodeToWebRequest(req) {
+  const host = req.headers.host || "127.0.0.1";
+  const url = `http://${host}${req.url || "/"}`;
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(req.headers)) {
+    if (value == null) continue;
+    headers.set(key, Array.isArray(value) ? value.join(", ") : String(value));
+  }
+  return new Request(url, { method: req.method || "GET", headers });
+}
+
+async function webToNodeResponse(response, res) {
+  const headers = { "cache-control": "private, no-store" };
+  response.headers.forEach((value, key) => {
+    headers[key] = value;
+  });
+  const buf = Buffer.from(await response.arrayBuffer());
+  res.writeHead(response.status, headers);
+  res.end(buf);
+}
+
 /**
- * Handle /api/status and /api/td/time_series. Returns true if the request was consumed.
+ * Handle /api/status, /api/td/time_series, /api/td/price. Returns true if consumed.
  */
 export async function handleTwelveHttp(req, res) {
-  const url = new URL(req.url || "/", "http://lumen.local");
-  const path = url.pathname;
-
-  if (path === "/api/status" && (req.method === "GET" || req.method === "HEAD")) {
-    const signedIn = await signedInPerson(req);
-    const canLive = signedIn && Boolean(readApiKey());
-    json(res, 200, {
-      hasKey: canLive,
-      signedIn,
-      vendor: "twelvedata",
-      live: canLive,
-    });
-    return true;
-  }
-
-  if (path === "/api/td/time_series") {
-    if (req.method !== "GET") {
-      json(res, 405, { error: "method not allowed" });
-      return true;
-    }
-    if (!(await signedInPerson(req))) {
-      json(res, 401, { error: "sign in required" });
-      return true;
-    }
-    if (rateLimited(clientIp(req), 30, 60_000)) {
-      json(res, 429, { error: "rate limited" });
-      return true;
-    }
-    const key = readApiKey();
-    if (!key) {
-      json(res, 503, { error: "vendor key is not bound on this host" });
-      return true;
-    }
-    const symbol = url.searchParams.get("symbol") || "";
-    const interval = url.searchParams.get("interval") || "";
-    const order = url.searchParams.get("order") || "asc";
-    const timezone = url.searchParams.get("timezone") || "UTC";
-    let outputsize = Number(url.searchParams.get("outputsize") || "5000");
-    if (!SYMBOL_RE.test(symbol)) {
-      json(res, 400, { error: "invalid symbol" });
-      return true;
-    }
-    if (!INTERVALS.has(interval)) {
-      json(res, 400, { error: "invalid interval" });
-      return true;
-    }
-    if (order !== "asc" && order !== "desc") {
-      json(res, 400, { error: "invalid order" });
-      return true;
-    }
-    if (!TIMEZONES.has(timezone)) {
-      json(res, 400, { error: "invalid timezone" });
-      return true;
-    }
-    if (!Number.isFinite(outputsize) || outputsize < 1) outputsize = 100;
-    outputsize = Math.min(5000, Math.floor(outputsize));
-
-    const upstream = new URL(TD_REST);
-    upstream.searchParams.set("symbol", symbol);
-    upstream.searchParams.set("interval", interval);
-    upstream.searchParams.set("outputsize", String(outputsize));
-    upstream.searchParams.set("order", order);
-    upstream.searchParams.set("timezone", timezone);
-    upstream.searchParams.set("apikey", key);
-
-    try {
-      const ac = new AbortController();
-      const timer = setTimeout(() => ac.abort(), 15_000);
-      const r = await fetch(upstream, {
-        method: "GET",
-        signal: ac.signal,
-        headers: { accept: "application/json" },
-      });
-      clearTimeout(timer);
-      const text = scrub(await r.text(), key);
-      res.writeHead(r.status, {
-        "content-type": r.headers.get("content-type") || "application/json; charset=utf-8",
-        "cache-control": "no-store",
-      });
-      res.end(text);
-    } catch (err) {
-      const timeout = err && err.name === "AbortError";
-      json(res, 502, { error: timeout ? "vendor timeout" : "vendor fetch failed" });
-    }
-    return true;
-  }
-
-  if (path === "/api/td" || path.startsWith("/api/td/") || path === "/api/quotes") {
-    json(res, 404, { error: "not found" });
-    return true;
-  }
-
-  return false;
+  const response = await handleVendorHttp(nodeToWebRequest(req));
+  if (!response) return false;
+  await webToNodeResponse(response, res);
+  return true;
 }
 
 export function attachQuotesUpgrade(httpServer) {

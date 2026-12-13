@@ -144,6 +144,30 @@ test("status hides vendor live mode from anonymous viewers even when a key is bo
   });
 });
 
+test("price without a signed-in viewer is 401 and does not call the vendor", async () => {
+  process.env.CURSOR_APP_ID = "test-app-not-real";
+  process.env.TWELVE_DATA_API_KEY = "test-key-not-real";
+  const origFetch = globalThis.fetch;
+  let vendorCalled = false;
+  globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    const url = String(input);
+    if (url.includes("twelvedata")) {
+      vendorCalled = true;
+      throw new Error("vendor must not be called");
+    }
+    return origFetch(input, init);
+  }) as typeof fetch;
+  try {
+    await withServer(async (port) => {
+      const res = await fetch(`http://127.0.0.1:${port}/api/td/price?symbol=AAPL`);
+      assert.equal(res.status, 401);
+      assert.equal(vendorCalled, false);
+    });
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 test("quotes WS without a signed-in viewer is not opened", async () => {
   process.env.CURSOR_APP_ID = "test-app-not-real";
   process.env.TWELVE_DATA_API_KEY = "test-key-not-real";

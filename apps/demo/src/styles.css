@@ -97,6 +97,7 @@ i.reconciled { background: var(--reconciled); }
 i.gap { background: var(--gap); }
 i.repaired { background: var(--repaired); }
 .hint, .muted { color: var(--muted); font-size: 12px; }
+#feed-note.hidden { display: none; }
 .pill-state {
   font-size: 12px;
   border-radius: 999px;

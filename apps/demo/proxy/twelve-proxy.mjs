@@ -12,7 +12,7 @@ import {
   readApiKey,
   resetRateLimitsForTests,
   SYMBOL_RE,
-} from "./vendor-http.mjs";
+} from "./vendor-http.ts";
 import { getIdentity } from "../../../cursor/identity.ts";
 
 const TD_WS = "wss://ws.twelvedata.com/v1/quotes/price";

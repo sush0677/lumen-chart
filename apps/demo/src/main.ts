@@ -53,7 +53,9 @@ function setConn(state: string): void {
 let stickyNote: string | null = null;
 
 function setFeedNote(msg: string): void {
-  feedNote.textContent = stickyNote ? `${stickyNote} · ${msg}` : msg;
+  const text = stickyNote ? `${stickyNote} · ${msg}` : msg;
+  feedNote.textContent = text;
+  feedNote.classList.toggle("hidden", !text);
 }
 
 function paintStatus(): void {
@@ -97,9 +99,7 @@ async function loadSymbol(symbol: string, tf: Timeframe): Promise<void> {
   const probe = await probeProxy();
   if (probe.hasKey) {
     usingLive = true;
-    setFeedNote(
-      "Twelve Data via same-origin proxy (signed-in Cursor viewer). The vendor key stays on the server.",
-    );
+    setFeedNote("");
     try {
       const bars = await createTwelveDataHistory().load(currentSymbol, tf);
       chart.setHistory(bars, tf);
@@ -124,13 +124,7 @@ async function loadSymbol(symbol: string, tf: Timeframe): Promise<void> {
   }
 
   usingLive = false;
-  setFeedNote(
-    !probe.reachable
-      ? "Static demo (GitHub Pages / no proxy): synthetic 1 Hz. Live data needs the Node host + bound key."
-      : probe.signedIn
-        ? "Signed in, but no vendor key is bound. Synthetic 1 Hz feed."
-        : "Public demo: synthetic 1 Hz. Sign in to Cursor for real Twelve Data candles.",
-  );
+  setFeedNote("");
   // Keep 1m as canonical for intraday so timeframe switches aggregate in core.
   const canonical: Timeframe = tf === "1d" || tf === "4h" ? tf : "1m";
   const bars = synthBars(canonical === "1m" ? 2400 : 720, canonical);

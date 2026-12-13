@@ -59,8 +59,12 @@ function scrub(text, key) {
 }
 
 async function signedInPerson(request) {
-  const identity = await getIdentity(request);
-  return identity.verified === true && identity.kind === "person";
+  try {
+    const identity = await getIdentity(request);
+    return identity.verified === true && identity.kind === "person";
+  } catch {
+    return false;
+  }
 }
 
 async function vendorGet(upstream, key) {

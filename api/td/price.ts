@@ -1,4 +1,4 @@
-import { handleVendorHttp } from "../../apps/demo/proxy/vendor-http.mjs";
+import { handleVendorHttp } from "../../apps/demo/proxy/vendor-http.ts";
 
 export async function GET(request: Request): Promise<Response> {
   return (

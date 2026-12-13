@@ -126,11 +126,7 @@ async function loadSymbol(symbol: string, tf: Timeframe): Promise<void> {
       return;
     } catch (err) {
       if (gen !== loadGen) return;
-      feedError = true;
-      setFeedNote(
-        `Twelve Data failed (${String(err)}). No synthetic candles while a vendor key is bound.`,
-      );
-      setConn("error");
+      showVendorError(err);
       return;
     }
   }
@@ -145,6 +141,20 @@ async function loadSymbol(symbol: string, tf: Timeframe): Promise<void> {
   chart.setTimeframe(tf);
   startSynthetic();
   paintStatus();
+}
+
+function showVendorError(err: unknown): void {
+  feedError = true;
+  stopFeed();
+  chart?.setHistory([], currentTf);
+  ohlcEl.textContent = "OHLC —";
+  hoverEl.textContent = "Pedigree — hover a candle";
+  clipEl.classList.add("hidden");
+  clipEl.textContent = "";
+  setFeedNote(
+    `Twelve Data failed (${String(err)}). No synthetic candles while a vendor key is bound.`,
+  );
+  setConn("error");
 }
 
 function startSynthetic(): void {

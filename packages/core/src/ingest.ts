@@ -126,6 +126,17 @@ export class IngestEngine {
     }
 
     const last = this.canonical.last();
+    // Quote-only prints (size 0) must not open a new zero-volume bar.
+    if (size === 0) {
+      if (!last) return false;
+      this.canonical.applyTickAt(this.canonical.length - 1, tick.price, 0, {
+        kind: "live",
+        tickCount: 1,
+      });
+      this.rebuildView();
+      return true;
+    }
+
     if (last && key < last.periodStartMs) {
       if (age > this.reorderWindowMs) {
         this.stats.droppedLate += 1;

@@ -20,3 +20,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm run build:iife -w @lumen-chart/demo
+      - run: npm run demo:build
+        env:
+          TWELVE_DATA_API_KEY: ""
+          LUMEN_BASE: /lumen-chart/
+      - run: npm run assert:static-demo

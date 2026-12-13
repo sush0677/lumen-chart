@@ -7,11 +7,6 @@ import {
 } from "@lumen-chart/canvas";
 import { scrambleTicks, type ScrambleKind } from "./data/scramble.ts";
 import { synthBars, synthTick } from "./data/synthetic.ts";
-import {
-  createTwelveDataHistory,
-  createTwelveDataTicks,
-  hasProxyKey,
-} from "./data/twelve-data.ts";
 
 const TIMEFRAME_LABELS: Timeframe[] = [...TIMEFRAMES];
 const SCALE_MODES: PriceScaleMode[] = ["robust", "fit-all", "fit-body", "locked"];
@@ -92,10 +87,15 @@ async function loadSymbol(symbol: string, tf: Timeframe): Promise<void> {
   if (!chart) chart = mountChart();
   setConn("reconnecting");
 
-  if (hasProxyKey()) {
+  // Compile-time: production/Pages builds force LUMEN_HAS_KEY false so this
+  // branch is dropped. The local Vite proxy is the only Twelve Data path.
+  if (import.meta.env.LUMEN_HAS_KEY) {
     usingLive = true;
     setFeedNote("Twelve Data via local proxy (browser never sees TWELVE_DATA_API_KEY).");
     try {
+      const { createTwelveDataHistory, createTwelveDataTicks } = await import(
+        "./data/twelve-data.ts"
+      );
       const bars = await createTwelveDataHistory().load(currentSymbol, tf);
       chart.setHistory(bars, tf);
       chart.setTimeframe(tf);
@@ -113,7 +113,9 @@ async function loadSymbol(symbol: string, tf: Timeframe): Promise<void> {
     }
   } else {
     setFeedNote(
-      "No TWELVE_DATA_API_KEY in the demo proxy. Synthetic 1 Hz feed — scramble still works.",
+      import.meta.env.LUMEN_STATIC
+        ? "Public demo: synthetic 1 Hz feed. No vendor API key on GitHub Pages."
+        : "No TWELVE_DATA_API_KEY in the demo proxy. Synthetic 1 Hz feed — scramble still works.",
     );
   }
 

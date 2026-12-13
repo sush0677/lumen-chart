@@ -7,6 +7,9 @@ See the project decision log. Summary of what the implementation refused:
 - No `VITE_` prefix on `TWELVE_DATA_API_KEY`
 - No Origin private repo
 - Reorder window does not drop prints inside the forming bar
-- GitHub Pages is not a safe place for a vendor API key
+- GitHub Pages is not a safe place for a vendor API key. The public Pages
+  site is a **synthetic 1 Hz** static build only. Live Twelve Data stays on
+  the local Vite proxy (`npm run demo`). `TWELVE_DATA_API_KEY` is never
+  passed to `vite build` or the Pages workflow.
 
 The longer write-up lives with the product plan.

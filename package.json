@@ -13,7 +13,9 @@
     "typecheck": "npm run typecheck -w @lumen-chart/core && npm run typecheck -w @lumen-chart/canvas && npm run typecheck -w @lumen-chart/demo",
     "test": "tsx --test tests/**/*.test.ts",
     "demo": "npm run dev -w @lumen-chart/demo",
-    "assert:no-dom": "node scripts/assert-no-dom.mjs"
+    "demo:build": "npm run build -w @lumen-chart/demo",
+    "assert:no-dom": "node scripts/assert-no-dom.mjs",
+    "assert:static-demo": "node scripts/assert-static-demo.mjs"
   },
   "devDependencies": {
     "tsx": "^4.19.4",
